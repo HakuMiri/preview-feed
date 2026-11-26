@@ -49,6 +49,13 @@ input[type=search]{width:100%;border:1px solid var(--line);background:var(--bg);
 .navs{display:flex;gap:8px;margin-top:8px}
 .navs button{flex:1}
 .danger{color:#ed4956;border-color:#ed4956}
+.fsbar{display:none;position:absolute;top:0;left:0;right:0;padding:calc(10px + env(safe-area-inset-top)) 12px 18px;background:linear-gradient(rgba(0,0,0,.55),transparent);align-items:center;gap:10px;z-index:2}
+.fsbar a{color:#fff;font-weight:600;text-decoration:none;text-shadow:0 0 3px #000}
+.fsbar button{margin-left:auto;background:rgba(0,0,0,.4);color:#fff;border:0;border-radius:50%;width:34px;height:34px;font-size:18px}
+#modal:fullscreen{background:#000}
+#modal:fullscreen .phead,#modal:fullscreen .pfoot{display:none}
+#modal:fullscreen .fsbar{display:flex}
+#modal:fullscreen .media img,#modal:fullscreen .media video{width:100%;height:100%;max-width:none;max-height:none;object-fit:contain}
 </style>
 </head>
 <body>
@@ -68,7 +75,7 @@ input[type=search]{width:100%;border:1px solid var(--line);background:var(--bg);
   <div class="media" id="media"></div>
   <div class="pfoot">
     <div id="fname"></div>
-    <div class="navs"><button class="btn ghost" id="pp">&#8592; Previous</button><button class="btn ghost" id="np">Next &#8594;</button></div>
+    <div class="navs"><button class="btn ghost" id="pp">&#8592; Previous</button><button class="btn" id="fs">&#x26F6; Full screen</button><button class="btn ghost" id="np">Next &#8594;</button></div>
     <div class="row"><input id="fix" placeholder="Wrong name? Type the correct username"><button class="btn ghost" id="save">Save</button></div>
     <div class="row"><button class="btn ghost danger" id="del" style="flex:1">Remove this post from the app</button></div>
   </div>
@@ -199,11 +206,15 @@ function show(){
   $('fname').textContent=(p.items.length>1?`${slide+1}/${p.items.length} · `:'')+p.items[slide].name; $('fix').value='';
   $('pp').disabled=cur<=0; $('np').disabled=cur>=view.length-1;
   const m=$('media'); m.innerHTML=''; const it=p.items[slide];
-  if(it.video){const v=document.createElement('video');v.src=it.url;v.controls=true;v.autoplay=true;v.playsInline=true;v.loop=true;m.appendChild(v)}
+  if(it.video){const v=document.createElement('video');v.src=it.url;v.controls=true;v.autoplay=true;v.playsInline=true;v.loop=true;v.setAttribute('controlsList','nofullscreen');v.disablePictureInPicture=true;m.appendChild(v)}
   else{const im=document.createElement('img');im.src=it.url;im.alt='';m.appendChild(im)}
+  const fb=document.createElement('div');fb.className='fsbar';const fa=document.createElement('a');fa.href=prof(p.user);fa.target='_blank';fa.rel='noopener noreferrer';fa.textContent='@'+p.user+(p.items.length>1?`  ${slide+1}/${p.items.length}`:'');
+  const fx=document.createElement('button');fx.textContent='✕';fx.setAttribute('aria-label','Exit full screen');fx.onclick=e=>{e.stopPropagation();exitFs()};fb.appendChild(fa);fb.appendChild(fx);m.appendChild(fb);
   if(p.items.length>1){const d=document.createElement('div');d.className='dots';p.items.forEach((_,k)=>{const s=document.createElement('span');if(k===slide)s.className='on';d.appendChild(s)});m.appendChild(d)}
 }
-function closeM(){$('modal').classList.remove('open');$('media').innerHTML=''}
+function exitFs(){if(document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen().catch(()=>{})}
+function closeM(){exitFs();$('modal').classList.remove('open');$('media').innerHTML=''}
+$('fs').onclick=()=>{const el=$('modal');if(el.requestFullscreen)el.requestFullscreen({navigationUI:'hide'}).catch(err=>alert('Full screen not available: '+err.message))};
 function step(n){const j=cur+n;if(j>=0&&j<view.length){cur=j;slide=0;show()}}
 // swipe: left/right = carousel photos, then next/previous post
 let sx=null; $('media').addEventListener('touchstart',e=>{sx=e.touches[0].clientX},{passive:true});
