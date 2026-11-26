@@ -52,6 +52,15 @@ input[type=search]{width:100%;border:1px solid var(--line);background:var(--bg);
 .fsbar{display:none;position:absolute;top:0;left:0;right:0;padding:calc(10px + env(safe-area-inset-top)) 12px 18px;background:linear-gradient(rgba(0,0,0,.55),transparent);align-items:center;gap:10px;z-index:2}
 .fsbar a{color:#fff;font-weight:600;text-decoration:none;text-shadow:0 0 3px #000}
 .fsbar button{margin-left:auto;background:rgba(0,0,0,.4);color:#fff;border:0;border-radius:50%;width:34px;height:34px;font-size:18px}
+.heart{background:transparent;border:0;color:var(--text);font-size:24px;line-height:1;padding:0 4px;cursor:pointer}
+.heart.on{color:#ed4956}
+.fsbar .heart{color:#fff;margin-left:auto;background:transparent;width:auto;height:auto;font-size:24px}
+.fsbar .heart.on{color:#ed4956}
+.fsbar .heart+button{margin-left:6px}
+.chip.add{border-style:dashed}
+.chip.act{color:var(--accent);border-color:var(--accent)}
+.alb{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.alb .chip{cursor:pointer}
 #modal:fullscreen{background:#000}
 #modal:fullscreen .phead,#modal:fullscreen .pfoot{display:none}
 #modal:fullscreen .fsbar{display:flex}
@@ -65,16 +74,18 @@ input[type=search]{width:100%;border:1px solid var(--line);background:var(--bg);
   </div>
   <div class="sbar"><input type="search" id="q" placeholder="Search creator"></div>
 </header>
-<div class="chips" id="chips"></div>
+<div class="chips" id="achips"></div>
+<div class="chips" id="chips" style="padding-top:0"></div>
 <div class="status" id="status"></div>
 <div class="grid" id="grid"></div>
 <div class="empty" id="empty">Tap <b>+ Add</b> and pick your <b>zip file</b> (or single photos and videos).<br><br>Inside the zip, each folder name is read as the creator's username; files named <b>PostID_UserID_n</b> sharing a Post ID are grouped as one post.<br><br>Files are stored on this phone only and work offline.</div>
 
 <div class="modal" id="modal">
-  <div class="phead"><button class="back" id="x" aria-label="Back">&#8249;</button><div class="av" id="av"></div><a id="ulink" target="_blank" rel="noopener noreferrer"></a><span class="sp"></span><a id="ulink2" class="prof" target="_blank" rel="noopener noreferrer">View profile</a></div>
+  <div class="phead"><button class="back" id="x" aria-label="Back">&#8249;</button><div class="av" id="av"></div><a id="ulink" target="_blank" rel="noopener noreferrer"></a><span class="sp"></span><button class="heart" id="heart" aria-label="Favourite">&#9825;</button><a id="ulink2" class="prof" target="_blank" rel="noopener noreferrer">View profile</a></div>
   <div class="media" id="media"></div>
   <div class="pfoot">
     <div id="fname"></div>
+    <div class="alb" id="arow"></div>
     <div class="navs"><button class="btn ghost" id="pp">&#8592; Previous</button><button class="btn" id="fs">&#x26F6; Full screen</button><button class="btn ghost" id="np">Next &#8594;</button></div>
     <div class="row"><input id="fix" placeholder="Wrong name? Type the correct username"><button class="btn ghost" id="save">Save</button></div>
     <div class="row"><button class="btn ghost danger" id="del" style="flex:1">Remove this post from the app</button></div>
@@ -86,6 +97,18 @@ const $=id=>document.getElementById(id);
 let posts=[], view=[], filter=null, cur=-1, slide=0, urls=[];
 const overrides=(()=>{try{return JSON.parse(localStorage.getItem('rf_over')||'{}')}catch(e){return {}}})();
 function saveOver(){try{localStorage.setItem('rf_over',JSON.stringify(overrides))}catch(e){}}
+// Favourites and albums (stored on this phone)
+const AL=(()=>{try{return JSON.parse(localStorage.getItem('pf_albums')||'null')}catch(e){return null}})()||{albums:[],map:{},fav:[]};
+function saveAl(){try{localStorage.setItem('pf_albums',JSON.stringify(AL))}catch(e){}}
+let afilter=null, dirty=false; // null = all, '__fav' = favourites, otherwise album name
+const isFav=k=>AL.fav.includes(k);
+function toggleFav(k){AL.fav=isFav(k)?AL.fav.filter(x=>x!==k):[...AL.fav,k];saveAl()}
+const inAlbum=(k,a)=>(AL.map[k]||[]).includes(a);
+function toggleAlbum(k,a){const s=AL.map[k]||[];AL.map[k]=s.includes(a)?s.filter(x=>x!==a):[...s,a];if(!AL.map[k].length)delete AL.map[k];saveAl()}
+function newAlbum(){const n=(prompt('New album name')||'').trim();if(!n)return null;if(n==='__fav'){alert('Choose another name');return null}if(!AL.albums.includes(n)){AL.albums.push(n);AL.albums.sort((a,b)=>a.localeCompare(b));saveAl()}return n}
+function renameAlbum(a){const n=(prompt('Rename album',a)||'').trim();if(!n||n===a)return;if(AL.albums.includes(n)){alert('An album with that name already exists');return}
+  AL.albums=AL.albums.map(x=>x===a?n:x).sort((x,y)=>x.localeCompare(y));for(const k in AL.map)AL.map[k]=AL.map[k].map(x=>x===a?n:x);if(afilter===a)afilter=n;saveAl();render()}
+function deleteAlbum(a){if(!confirm(`Delete the album "${a}"? The posts stay in the app.`))return;AL.albums=AL.albums.filter(x=>x!==a);for(const k in AL.map){AL.map[k]=AL.map[k].filter(x=>x!==a);if(!AL.map[k].length)delete AL.map[k]}afilter=null;saveAl();render()}
 
 // Loose file named username_FileID[_n]
 function parse(name){
@@ -182,11 +205,20 @@ async function usage(){try{if(navigator.storage&&navigator.storage.estimate){con
 
 function render(){
   const q=$('q').value.trim().toLowerCase();
-  view=posts.filter(p=>(!filter||p.user===filter)&&(!q||p.user.toLowerCase().includes(q)));
-  const counts={}; posts.forEach(p=>counts[p.user]=(counts[p.user]||0)+1);
+  if(afilter&&afilter!=='__fav'&&!AL.albums.includes(afilter))afilter=null;
+  const inA=p=>!afilter||(afilter==='__fav'?isFav(p.key):inAlbum(p.key,afilter));
+  view=posts.filter(p=>inA(p)&&(!filter||p.user===filter)&&(!q||p.user.toLowerCase().includes(q)));
+  const ac=$('achips'); ac.innerHTML='';
+  const amk=(t,cls,fn)=>{const c=document.createElement('span');c.className='chip'+(cls?' '+cls:'');c.textContent=t;c.onclick=fn;ac.appendChild(c)};
+  amk(`All posts (${posts.length})`,!afilter?'on':'',()=>{afilter=null;render()});
+  amk(`♥ Favourites (${posts.filter(p=>isFav(p.key)).length})`,afilter==='__fav'?'on':'',()=>{afilter=afilter==='__fav'?null:'__fav';render()});
+  AL.albums.forEach(a=>amk(`${a} (${posts.filter(p=>inAlbum(p.key,a)).length})`,afilter===a?'on':'',()=>{afilter=afilter===a?null:a;render()}));
+  amk('+ New album','add',()=>{if(newAlbum())render()});
+  if(afilter&&afilter!=='__fav'){const a=afilter;amk('Rename','act',()=>renameAlbum(a));amk('Delete album','act',()=>deleteAlbum(a))}
+  const counts={}; posts.filter(inA).forEach(p=>counts[p.user]=(counts[p.user]||0)+1);
   const chips=$('chips'); chips.innerHTML='';
   const mk=(t,on,fn)=>{const c=document.createElement('span');c.className='chip'+(on?' on':'');c.textContent=t;c.onclick=fn;chips.appendChild(c)};
-  mk(`All (${posts.length})`,!filter,()=>{filter=null;render()});
+  mk(`All creators`,!filter,()=>{filter=null;render()});
   Object.keys(counts).sort((a,b)=>counts[b]-counts[a]||a.localeCompare(b)).forEach(u=>mk(`@${u} (${counts[u]})`,filter===u,()=>{filter=filter===u?null:u;render()}));
   const grid=$('grid'); grid.innerHTML=''; $('empty').style.display=posts.length?'none':'block';
   view.forEach((p,i)=>{
@@ -194,6 +226,7 @@ function render(){
     if(it.video){const v=document.createElement('video');v.src=it.url+'#t=0.1';v.muted=true;v.preload='metadata';v.playsInline=true;t.appendChild(v)}
     else{const im=document.createElement('img');im.src=it.url;im.loading='lazy';im.alt='';t.appendChild(im)}
     const b=document.createElement('span');b.className='badge';b.textContent=p.items.length>1?'❐':(it.video?'▶':'');t.appendChild(b);
+    if(isFav(p.key)){const h=document.createElement('span');h.className='badge';h.style.right='auto';h.style.left='6px';h.style.color='#ed4956';h.textContent='♥';t.appendChild(h)}
     t.onclick=()=>openPost(i); grid.appendChild(t);
   });
 }
@@ -209,11 +242,16 @@ function show(){
   if(it.video){const v=document.createElement('video');v.src=it.url;v.controls=true;v.autoplay=true;v.playsInline=true;v.loop=true;v.setAttribute('controlsList','nofullscreen');v.disablePictureInPicture=true;m.appendChild(v)}
   else{const im=document.createElement('img');im.src=it.url;im.alt='';m.appendChild(im)}
   const fb=document.createElement('div');fb.className='fsbar';const fa=document.createElement('a');fa.href=prof(p.user);fa.target='_blank';fa.rel='noopener noreferrer';fa.textContent='@'+p.user+(p.items.length>1?`  ${slide+1}/${p.items.length}`:'');
-  const fx=document.createElement('button');fx.textContent='✕';fx.setAttribute('aria-label','Exit full screen');fx.onclick=e=>{e.stopPropagation();exitFs()};fb.appendChild(fa);fb.appendChild(fx);m.appendChild(fb);
+  const fh=document.createElement('button');fh.className='heart'+(isFav(p.key)?' on':'');fh.textContent=isFav(p.key)?'♥':'♡';fh.setAttribute('aria-label','Favourite');fh.onclick=e=>{e.stopPropagation();toggleFav(p.key);dirty=true;show()};
+  const fx=document.createElement('button');fx.textContent='✕';fx.setAttribute('aria-label','Exit full screen');fx.onclick=e=>{e.stopPropagation();exitFs()};fb.appendChild(fa);fb.appendChild(fh);fb.appendChild(fx);m.appendChild(fb);
+  const hb=$('heart');hb.className='heart'+(isFav(p.key)?' on':'');hb.textContent=isFav(p.key)?'♥':'♡';
+  const ar=$('arow');ar.innerHTML='';const lab=document.createElement('span');lab.textContent='Albums:';lab.style.alignSelf='center';ar.appendChild(lab);
+  AL.albums.forEach(a=>{const c=document.createElement('span');c.className='chip'+(inAlbum(p.key,a)?' on':'');c.textContent=(inAlbum(p.key,a)?'✓ ':'')+a;c.onclick=()=>{toggleAlbum(p.key,a);dirty=true;show()};ar.appendChild(c)});
+  const na=document.createElement('span');na.className='chip add';na.textContent='+ New album';na.onclick=()=>{const n=newAlbum();if(n){if(!inAlbum(p.key,n))toggleAlbum(p.key,n);dirty=true;show()}};ar.appendChild(na);
   if(p.items.length>1){const d=document.createElement('div');d.className='dots';p.items.forEach((_,k)=>{const s=document.createElement('span');if(k===slide)s.className='on';d.appendChild(s)});m.appendChild(d)}
 }
 function exitFs(){if(document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen().catch(()=>{})}
-function closeM(){exitFs();$('modal').classList.remove('open');$('media').innerHTML=''}
+function closeM(){exitFs();if(dirty){dirty=false;setTimeout(render,0)}$('modal').classList.remove('open');$('media').innerHTML=''}
 $('fs').onclick=()=>{const el=$('modal');if(el.requestFullscreen)el.requestFullscreen({navigationUI:'hide'}).catch(err=>alert('Full screen not available: '+err.message))};
 function step(n){const j=cur+n;if(j>=0&&j<view.length){cur=j;slide=0;show()}}
 // swipe: left/right = carousel photos, then next/previous post
@@ -223,6 +261,7 @@ $('media').addEventListener('touchend',e=>{if(sx===null)return;const dx=e.change
 $('x').onclick=()=>history.back();
 window.addEventListener('popstate',()=>{if($('modal').classList.contains('open'))closeM()});
 $('pp').onclick=()=>step(-1); $('np').onclick=()=>step(1);
+$('heart').onclick=()=>{const p=view[cur];if(!p)return;toggleFav(p.key);dirty=true;show()};
 $('save').onclick=()=>{const u=$('fix').value.trim().replace(/^@/,'');if(!u)return;const p=view[cur];overrides[p.key]=u;saveOver();p.user=u;render();cur=view.indexOf(p);show()};
 $('del').onclick=async()=>{const p=view[cur];if(!confirm('Remove this post from the app? The original file on your phone is not affected.'))return;await delFiles(p.items.map(i=>i.name));closeM();history.back();await load()};
 $('q').oninput=render;
