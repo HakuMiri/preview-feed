@@ -12,6 +12,7 @@
 :root{--bg:#fafafa;--card:#fff;--text:#262626;--muted:#737373;--line:#dbdbdb;--accent:#0095f6}
 @media (prefers-color-scheme:dark){:root{--bg:#000;--card:#121212;--text:#f5f5f5;--muted:#a8a8a8;--line:#262626;--accent:#3897f0}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
 html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.4 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
 header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding:env(safe-area-inset-top) 0 0}
 .bar{display:flex;align-items:center;gap:8px;padding:10px 16px}
@@ -57,7 +58,20 @@ input[type=search]{width:100%;border:1px solid var(--line);background:var(--bg);
 .fsbar .heart{color:#fff;margin-left:auto;background:transparent;width:auto;height:auto;font-size:24px}
 .fsbar .heart.on{color:#ed4956}
 .fsbar .heart+button{margin-left:6px}
+.cap{white-space:pre-wrap;color:var(--text);font-size:14px;max-height:24vh;overflow-y:auto;margin-bottom:8px;overscroll-behavior:contain}
 .chip.add{border-style:dashed}
+.tile.sel::after{content:'✓';position:absolute;inset:0;background:rgba(0,149,246,.35);color:#fff;font-size:34px;font-weight:700;display:flex;align-items:center;justify-content:center;text-shadow:0 0 4px #000}
+.selbar{position:fixed;left:0;right:0;bottom:0;z-index:8;background:var(--card);border-top:1px solid var(--line);padding:8px 10px calc(8px + env(safe-area-inset-bottom));display:none;gap:6px;align-items:center;flex-wrap:wrap}
+.selbar.on{display:flex}
+.selbar .cnt{font-weight:600;margin-right:auto}
+.selbar .btn{padding:7px 10px;font-size:13px}
+body.selmode .grid{padding-bottom:70px}
+.sheet{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.45);display:none;align-items:flex-end}
+.sheet.open{display:flex}
+.sheet .box{background:var(--card);width:100%;max-height:70vh;overflow:auto;border-radius:14px 14px 0 0;padding:14px 16px calc(14px + env(safe-area-inset-bottom))}
+.sheet h3{margin:0 0 10px;font-size:16px}
+.sheet .alb .chip{cursor:pointer}
+.sheet .col{display:flex;flex-direction:column;gap:8px}
 .chip.act{color:var(--accent);border-color:var(--accent)}
 .alb{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .alb .chip{cursor:pointer}
@@ -70,20 +84,24 @@ input[type=search]{width:100%;border:1px solid var(--line);background:var(--bg);
 <body>
 <header>
   <div class="bar"><div class="logo">Preview Feed</div>
+    <button class="btn ghost" id="selbtn">Select</button>
+    <button class="btn ghost" id="menu" aria-label="Menu">&#8943;</button>
     <label class="btn">+ Add<input id="files" type="file" multiple accept=".zip,application/zip,application/x-zip-compressed,image/*,video/*" hidden></label>
   </div>
-  <div class="sbar"><input type="search" id="q" placeholder="Search creator"></div>
+  <div class="sbar"><input type="search" id="q" placeholder="Search creator or caption"></div>
 </header>
 <div class="chips" id="achips"></div>
 <div class="chips" id="chips" style="padding-top:0"></div>
 <div class="status" id="status"></div>
 <div class="grid" id="grid"></div>
-<div class="empty" id="empty">Tap <b>+ Add</b> and pick your <b>zip file</b> (or single photos and videos).<br><br>Inside the zip, each folder name is read as the creator's username; files named <b>PostID_UserID_n</b> sharing a Post ID are grouped as one post.<br><br>Files are stored on this phone only and work offline.</div>
+<div class="empty" id="empty">Tap <b>+ Add</b> and pick your <b>zip file</b> (or single photos and videos).<br><br>Inside the zip, each folder name is read as the creator's username; files named <b>PostID_UserID_n</b> sharing a Post ID are grouped as one post.<br><br>A <b>PostID_UserID.txt</b> file in the same folder is shown as the caption.<br><br>Files are stored on this phone only and work offline.</div>
 
 <div class="modal" id="modal">
   <div class="phead"><button class="back" id="x" aria-label="Back">&#8249;</button><div class="av" id="av"></div><a id="ulink" target="_blank" rel="noopener noreferrer"></a><span class="sp"></span><button class="heart" id="heart" aria-label="Favourite">&#9825;</button><a id="ulink2" class="prof" target="_blank" rel="noopener noreferrer">View profile</a></div>
   <div class="media" id="media"></div>
   <div class="pfoot">
+    <div class="cap" id="cap" hidden></div>
+    <div class="row" id="caprow" hidden><button class="btn ghost" id="capt" style="flex:1"></button><button class="btn ghost danger" id="capdel" style="flex:1">Delete caption</button></div>
     <div id="fname"></div>
     <div class="alb" id="arow"></div>
     <div class="navs"><button class="btn ghost" id="pp">&#8592; Previous</button><button class="btn" id="fs">&#x26F6; Full screen</button><button class="btn ghost" id="np">Next &#8594;</button></div>
@@ -91,8 +109,14 @@ input[type=search]{width:100%;border:1px solid var(--line);background:var(--bg);
     <div class="row"><button class="btn ghost danger" id="delone" style="flex:1">Remove this photo</button><button class="btn ghost danger" id="del" style="flex:1">Remove this post from the app</button></div>
   </div>
 </div>
+<div class="selbar" id="selbar"><span class="cnt" id="selcnt">0 selected</span>
+  <button class="btn ghost" id="selall">Select all</button><button class="btn ghost" id="selalb">Album</button>
+  <button class="btn ghost" id="selfav">&#9825; Favourite</button><button class="btn ghost danger" id="seldel">Remove</button>
+  <button class="btn" id="seldone">Done</button></div>
+<div class="sheet" id="sheet"><div class="box" id="sheetbox"></div></div>
+<input id="restore" type="file" accept=".json,application/json" hidden>
 <script>
-const VIDEO=/\.(mp4|mov|webm|m4v|mkv|3gp)$/i, IMAGE=/\.(jpe?g|png|webp|gif|heic|avif)$/i;
+const VIDEO=/\.(mp4|mov|webm|m4v|mkv|3gp)$/i, IMAGE=/\.(jpe?g|png|webp|gif|heic|avif)$/i, TEXT=/\.txt$/i;
 const $=id=>document.getElementById(id);
 let posts=[], view=[], filter=null, cur=-1, slide=0, urls=[];
 const overrides=(()=>{try{return JSON.parse(localStorage.getItem('rf_over')||'{}')}catch(e){return {}}})();
@@ -100,6 +124,10 @@ function saveOver(){try{localStorage.setItem('rf_over',JSON.stringify(overrides)
 // Favourites and albums (stored on this phone)
 const AL=(()=>{try{return JSON.parse(localStorage.getItem('pf_albums')||'null')}catch(e){return null}})()||{albums:[],map:{},fav:[]};
 function saveAl(){try{localStorage.setItem('pf_albums',JSON.stringify(AL))}catch(e){}}
+let showCap=localStorage.getItem('pf_showcap')!=='0';
+const capDel=new Set((()=>{try{return JSON.parse(localStorage.getItem('pf_capdel')||'[]')}catch(e){return []}})());
+function saveCapDel(){try{localStorage.setItem('pf_capdel',JSON.stringify([...capDel]))}catch(e){}}
+let selMode=false; const sel=new Set();
 let afilter=null, dirty=false; // null = all, '__fav' = favourites, otherwise album name
 const isFav=k=>AL.fav.includes(k);
 function toggleFav(k){AL.fav=isFav(k)?AL.fav.filter(x=>x!==k):[...AL.fav,k];saveAl()}
@@ -168,11 +196,13 @@ async function importFiles(list){
   let added=0, skipped=0;
   for(const f of list){
     if(/\.zip$/i.test(f.name)||/zip/.test(f.type)){
-      const ents=(await zipEntries(f)).filter(e=>!e.name.endsWith('/')&&!/(^|\/)__MACOSX\//.test(e.name)&&(VIDEO.test(e.name)||IMAGE.test(e.name)));
+      const ents=(await zipEntries(f)).filter(e=>!e.name.endsWith('/')&&!/(^|\/)__MACOSX\//.test(e.name)&&(VIDEO.test(e.name)||IMAGE.test(e.name)||TEXT.test(e.name)));
       let batch=[];
       for(let i=0;i<ents.length;i++){
         const e=ents[i], p=parsePath(e.name);
-        try{batch.push({name:e.name,user:p.user,id:p.id,idx:p.idx,time:f.lastModified||Date.now(),blob:await zipBlob(f,e,mime(e.name))});added++}catch(err){skipped++}
+        try{if(TEXT.test(e.name)&&capDel.has(e.name)){}
+          else if(TEXT.test(e.name)){const b=await zipBlob(f,e,'text/plain');batch.push({name:e.name,user:p.user,id:p.id,idx:0,time:f.lastModified||Date.now(),caption:await b.text()})}
+          else{batch.push({name:e.name,user:p.user,id:p.id,idx:p.idx,time:f.lastModified||Date.now(),blob:await zipBlob(f,e,mime(e.name))});added++}}catch(err){skipped++}
         if(batch.length>=10||i===ents.length-1){await putRecs(batch);batch=[]}
         $('status').textContent=`Importing ${f.name}: ${i+1} / ${ents.length}`;
       }
@@ -187,8 +217,10 @@ async function delFiles(names){const d=await db();return new Promise((res,rej)=>
 async function load(){
   urls.forEach(u=>URL.revokeObjectURL(u)); urls=[];
   let recs=[]; try{recs=await allFiles()}catch(e){$('status').textContent='Storage unavailable: '+e;}
-  const groups=new Map();
+  const groups=new Map(), caps=new Map();
   for(const r of recs){
+    if(TEXT.test(r.name)&&capDel.has(r.name))continue;
+    if(TEXT.test(r.name)&&typeof r.caption==='string'){caps.set((r.user||'')+'|'+r.id,{text:r.caption,name:r.name});continue}
     if(!(VIDEO.test(r.name)||IMAGE.test(r.name)))continue;
     const p=r.user?{user:r.user,id:r.id,idx:r.idx||0}:parse(r.name), key=p.user+'|'+p.id;
     if(!groups.has(key))groups.set(key,{key,user:p.user,id:p.id,items:[],time:0});
@@ -197,7 +229,7 @@ async function load(){
   }
   // newest first: Instagram post IDs grow over time; fall back to file time
   const num=id=>/^\d{6,}$/.test(id)?BigInt(id):null;
-  posts=[...groups.values()].map(g=>{g.items.sort((a,b)=>a.idx-b.idx||a.name.localeCompare(b.name));g.user=overrides[g.key]||g.user;return g})
+  posts=[...groups.values()].map(g=>{g.items.sort((a,b)=>a.idx-b.idx||a.name.localeCompare(b.name));const c=caps.get(g.key);g.caption=c?c.text:'';g.capName=c?c.name:null;g.user=overrides[g.key]||g.user;return g})
     .sort((a,b)=>{const x=num(a.id),y=num(b.id);if(x!==null&&y!==null)return y>x?1:y<x?-1:0;return b.time-a.time});
   render(); usage();
 }
@@ -207,7 +239,7 @@ function render(){
   const q=$('q').value.trim().toLowerCase();
   if(afilter&&afilter!=='__fav'&&!AL.albums.includes(afilter))afilter=null;
   const inA=p=>!afilter||(afilter==='__fav'?isFav(p.key):inAlbum(p.key,afilter));
-  view=posts.filter(p=>inA(p)&&(!filter||p.user===filter)&&(!q||p.user.toLowerCase().includes(q)));
+  view=posts.filter(p=>inA(p)&&(!filter||p.user===filter)&&(!q||p.user.toLowerCase().includes(q)||(p.caption||'').toLowerCase().includes(q)));
   const ac=$('achips'); ac.innerHTML='';
   const amk=(t,cls,fn)=>{const c=document.createElement('span');c.className='chip'+(cls?' '+cls:'');c.textContent=t;c.onclick=fn;ac.appendChild(c)};
   amk(`All posts (${posts.length})`,!afilter?'on':'',()=>{afilter=null;render()});
@@ -227,16 +259,24 @@ function render(){
     else{const im=document.createElement('img');im.src=it.url;im.loading='lazy';im.alt='';t.appendChild(im)}
     const b=document.createElement('span');b.className='badge';b.textContent=p.items.length>1?'❐':(it.video?'▶':'');t.appendChild(b);
     if(isFav(p.key)){const h=document.createElement('span');h.className='badge';h.style.right='auto';h.style.left='6px';h.style.color='#ed4956';h.textContent='♥';t.appendChild(h)}
-    t.onclick=()=>openPost(i); grid.appendChild(t);
+    if(sel.has(p.key))t.classList.add('sel');
+    t.onclick=()=>{if(selMode){sel.has(p.key)?sel.delete(p.key):sel.add(p.key);t.classList.toggle('sel',sel.has(p.key));selUpd()}else openPost(i)}; grid.appendChild(t);
   });
 }
 const prof=u=>'https://www.instagram.com/'+encodeURIComponent(u)+'/';
-function openPost(i){cur=i;slide=0;show();$('modal').classList.add('open');history.pushState({m:1},'')}
+function openPost(i){cur=i;slide=0;show();$('modal').classList.add('open');history.pushState({m:1},'');wake()}
+// Keep the screen on while a post is open (cooking)
+let wl=null;
+async function wake(){try{if('wakeLock' in navigator&&!document.hidden&&$('modal').classList.contains('open')&&!wl){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}}catch(e){wl=null}}
+function unwake(){try{if(wl)wl.release()}catch(e){}wl=null}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()});
 function show(){
   const p=view[cur]; if(!p)return closeM();
   $('av').textContent=(p.user[0]||'?').toUpperCase();
   $('ulink').textContent=p.user; $('ulink').href=prof(p.user); $('ulink2').href=prof(p.user);
   $('fname').textContent=(p.items.length>1?`${slide+1}/${p.items.length} · `:'')+p.items[slide].name; $('fix').value='';
+  const cp=$('cap');cp.textContent=p.caption||'';cp.hidden=!(p.caption&&showCap);if(slide===0)cp.scrollTop=0;
+  $('caprow').hidden=!p.caption;$('capt').textContent=showCap?'Hide captions':'Show captions';
   $('pp').disabled=cur<=0; $('np').disabled=cur>=view.length-1;
   const m=$('media'); m.innerHTML=''; const it=p.items[slide];
   const d1=$('delone'); d1.style.display=p.items.length>1?'':'none'; d1.textContent=it.video?'Remove this video':'Remove this photo';
@@ -252,7 +292,7 @@ function show(){
   if(p.items.length>1){const d=document.createElement('div');d.className='dots';p.items.forEach((_,k)=>{const s=document.createElement('span');if(k===slide)s.className='on';d.appendChild(s)});m.appendChild(d)}
 }
 function exitFs(){if(document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen().catch(()=>{})}
-function closeM(){exitFs();if(dirty){dirty=false;setTimeout(render,0)}$('modal').classList.remove('open');$('media').innerHTML=''}
+function closeM(){unwake();exitFs();if(dirty){dirty=false;setTimeout(render,0)}$('modal').classList.remove('open');$('media').innerHTML=''}
 $('fs').onclick=()=>{const el=$('modal');if(el.requestFullscreen)el.requestFullscreen({navigationUI:'hide'}).catch(err=>alert('Full screen not available: '+err.message))};
 function step(n){const j=cur+n;if(j>=0&&j<view.length){cur=j;slide=0;show()}}
 // swipe: up/down = next/previous post; left/right = photos within a carousel
@@ -266,7 +306,44 @@ window.addEventListener('popstate',()=>{if($('modal').classList.contains('open')
 $('pp').onclick=()=>step(-1); $('np').onclick=()=>step(1);
 $('heart').onclick=()=>{const p=view[cur];if(!p)return;toggleFav(p.key);dirty=true;show()};
 $('save').onclick=()=>{const u=$('fix').value.trim().replace(/^@/,'');if(!u)return;const p=view[cur];overrides[p.key]=u;saveOver();p.user=u;render();cur=view.indexOf(p);show()};
-$('del').onclick=async()=>{const p=view[cur];if(!confirm('Remove this post from the app? The original file on your phone is not affected.'))return;await delFiles(p.items.map(i=>i.name));closeM();history.back();await load()};
+$('del').onclick=async()=>{const p=view[cur];if(!confirm('Remove this post from the app? The original file on your phone is not affected.'))return;await delFiles(p.items.map(i=>i.name).concat(p.capName?[p.capName]:[]));closeM();history.back();await load()};
+$('capt').onclick=()=>{showCap=!showCap;try{localStorage.setItem('pf_showcap',showCap?'1':'0')}catch(e){}show()};
+$('capdel').onclick=async()=>{const p=view[cur];if(!p||!p.capName)return;if(!confirm('Delete this caption from the app? It stays deleted even if you import the zip again.'))return;
+  capDel.add(p.capName);saveCapDel();await delFiles([p.capName]);p.caption='';p.capName=null;show()};
+// Select several
+function selUpd(){$('selcnt').textContent=sel.size+' selected';const ps=posts.filter(p=>sel.has(p.key));$('selfav').innerHTML=ps.length&&ps.every(p=>isFav(p.key))?'&#9829; Unfavourite':'&#9825; Favourite'}
+function setSel(on){selMode=on;sel.clear();document.body.classList.toggle('selmode',on);$('selbar').classList.toggle('on',on);$('selbtn').textContent=on?'Cancel':'Select';selUpd();render()}
+$('selbtn').onclick=()=>setSel(!selMode); $('seldone').onclick=()=>setSel(false);
+$('selall').onclick=()=>{const all=view.every(p=>sel.has(p.key));view.forEach(p=>all?sel.delete(p.key):sel.add(p.key));selUpd();render()};
+$('selfav').onclick=()=>{if(!sel.size)return;const ks=[...sel],all=ks.every(isFav);AL.fav=all?AL.fav.filter(k=>!sel.has(k)):[...new Set([...AL.fav,...ks])];saveAl();selUpd();render()};
+$('seldel').onclick=async()=>{if(!sel.size)return;if(!confirm(`Remove ${sel.size} post(s) from the app? The files on your phone are not affected.`))return;
+  const ps=posts.filter(p=>sel.has(p.key));await delFiles(ps.flatMap(p=>p.items.map(i=>i.name).concat(p.capName?[p.capName]:[])));setSel(false);await load()};
+function sheet(build){const b=$('sheetbox');b.innerHTML='';build(b);$('sheet').classList.add('open')}
+function closeSheet(){$('sheet').classList.remove('open')}
+$('sheet').onclick=e=>{if(e.target.id==='sheet')closeSheet()};
+$('selalb').onclick=()=>{if(!sel.size)return;const draw=b=>{b.innerHTML='';const h=document.createElement('h3');h.textContent=`Albums for ${sel.size} post(s)`;b.appendChild(h);
+  const w=document.createElement('div');w.className='alb';const ks=[...sel];
+  AL.albums.forEach(a=>{const allIn=ks.every(k=>inAlbum(k,a)),c=document.createElement('span');c.className='chip'+(allIn?' on':'');c.textContent=(allIn?'✓ ':'')+a;
+    c.onclick=()=>{ks.forEach(k=>{if(allIn===inAlbum(k,a))toggleAlbum(k,a)});draw(b)};w.appendChild(c)});
+  const na=document.createElement('span');na.className='chip add';na.textContent='+ New album';na.onclick=()=>{const n=newAlbum();if(n){ks.forEach(k=>{if(!inAlbum(k,n))toggleAlbum(k,n)});draw(b)}};w.appendChild(na);b.appendChild(w);
+  const d=document.createElement('button');d.className='btn';d.style.marginTop='14px';d.style.width='100%';d.textContent='Done';d.onclick=()=>{closeSheet();render()};b.appendChild(d)};sheet(draw)};
+// Backup and restore (albums, favourites, name fixes, caption settings)
+$('menu').onclick=()=>sheet(b=>{b.innerHTML='<h3>Backup</h3><div class="col"><button class="btn" id="bsave">Save backup file</button><button class="btn ghost" id="bload">Restore from backup file</button><div class="status" style="padding:0">Saves your albums, favourites, name fixes and caption settings. The photos and videos are not included: keep your zips for those.</div><button class="btn ghost" id="bclose">Close</button></div>';
+  $('bclose').onclick=closeSheet;
+  $('bsave').onclick=()=>{const data={app:'preview-feed',version:1,saved:new Date().toISOString(),albums:AL,overrides,showCap,capDel:[...capDel]};
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,1)],{type:'application/json'}));
+    a.download='PreviewFeed_backup_'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);closeSheet()};
+  $('bload').onclick=()=>$('restore').click()});
+$('restore').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const d=JSON.parse(await f.text());if(d.app!=='preview-feed'||!d.albums)throw new Error('Not a Preview Feed backup');
+    if(!confirm('Restore this backup? It is merged with what is on the phone now; nothing is deleted.'))return;
+    const s=d.albums;AL.albums=[...new Set([...AL.albums,...(s.albums||[])])].sort((x,y)=>x.localeCompare(y));
+    for(const k in (s.map||{}))AL.map[k]=[...new Set([...(AL.map[k]||[]),...s.map[k]])];
+    AL.fav=[...new Set([...AL.fav,...(s.fav||[])])];saveAl();
+    Object.assign(overrides,d.overrides||{});saveOver();(d.capDel||[]).forEach(n=>capDel.add(n));saveCapDel();
+    if(typeof d.showCap==='boolean'){showCap=d.showCap;try{localStorage.setItem('pf_showcap',showCap?'1':'0')}catch(e){}}
+    closeSheet();await load();alert('Backup restored.')}
+  catch(err){alert('Could not restore: '+err.message)}};
 $('delone').onclick=async()=>{const p=view[cur];if(!p||p.items.length<2)return;const it=p.items[slide];
   if(!confirm(`Remove this ${it.video?'video':'photo'} from the post? The rest of the post stays. The original file on your phone is not affected.`))return;
   await delFiles([it.name]); URL.revokeObjectURL(it.url); p.items.splice(slide,1); slide=Math.min(slide,p.items.length-1); dirty=true; show()};
